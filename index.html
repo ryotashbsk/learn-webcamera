@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Web Camera Color Picker</title>
+    <style>
+      body {
+        font-family: sans-serif;
+        display: grid;
+        justify-content: center;
+      }
+
+      #result {
+        margin-top: 16px;
+      }
+
+      #colorText {
+        margin-top: 8px;
+        font-size: 18px;
+      }
+
+      #palette {
+        display: grid;
+        grid-template-columns: repeat(8, 56px);
+        gap: 8px;
+        margin-top: 16px;
+      }
+
+      .palette-cell {
+        width: 56px;
+        height: 56px;
+        border: 1px solid #ccc;
+        border-radius: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <script>
+      const GRID_COLUMNS = 8;
+      const GRID_ROWS = 6;
+
+      const video = document.createElement('video');
+      video.id = 'webcam';
+      video.autoplay = true;
+      video.playsInline = true;
+      video.width = 640;
+      video.height = 480;
+
+      const result = document.createElement('div');
+      result.id = 'result';
+
+      const colorText = document.createElement('p');
+      colorText.id = 'colorText';
+      colorText.textContent = '色を取得中...';
+
+      const palette = document.createElement('div');
+      palette.id = 'palette';
+
+      const paletteCells = [];
+
+      for (let index = 0; index < GRID_COLUMNS * GRID_ROWS; index += 1) {
+        const cell = document.createElement('div');
+        cell.className = 'palette-cell';
+        palette.appendChild(cell);
+        paletteCells.push(cell);
+      }
+
+      result.appendChild(colorText);
+      result.appendChild(palette);
+
+      const option = {
+        video: true,
+        audio: false
+      };
+
+      // Get image from camera
+      navigator.mediaDevices
+        .getUserMedia(option)
+        .then(function (stream) {
+          video.srcObject = stream;
+        })
+        .catch(function (e) {
+          alert('ERROR: ' + e.message);
+        });
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+
+      canvas.width = video.width;
+      canvas.height = video.height;
+
+      document.body.appendChild(video);
+      document.body.appendChild(result);
+
+      function getAverageColor(
+        data,
+        startX,
+        startY,
+        cellWidth,
+        cellHeight,
+        imageWidth
+      ) {
+        let totalR = 0;
+        let totalG = 0;
+        let totalB = 0;
+        let pixelCount = 0;
+
+        for (let y = startY; y < startY + cellHeight; y += 1) {
+          for (let x = startX; x < startX + cellWidth; x += 1) {
+            const offset = (y * imageWidth + x) * 4;
+            totalR += data[offset];
+            totalG += data[offset + 1];
+            totalB += data[offset + 2];
+            pixelCount += 1;
+          }
+        }
+
+        return {
+          r: Math.round(totalR / pixelCount),
+          g: Math.round(totalG / pixelCount),
+          b: Math.round(totalB / pixelCount)
+        };
+      }
+
+      function updateExtractedColor() {
+        if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+          return;
+        }
+
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const cellWidth = Math.floor(canvas.width / GRID_COLUMNS);
+        const cellHeight = Math.floor(canvas.height / GRID_ROWS);
+
+        colorText.textContent = `${GRID_COLUMNS} x ${GRID_ROWS} に分割した代表色`;
+
+        for (let row = 0; row < GRID_ROWS; row += 1) {
+          for (let column = 0; column < GRID_COLUMNS; column += 1) {
+            const cellIndex = row * GRID_COLUMNS + column;
+            const x = column * cellWidth;
+            const y = row * cellHeight;
+            const { r, g, b } = getAverageColor(
+              imageData.data,
+              x,
+              y,
+              cellWidth,
+              cellHeight,
+              canvas.width
+            );
+            const rgb = `rgb(${r}, ${g}, ${b})`;
+
+            paletteCells[cellIndex].style.backgroundColor = rgb;
+            paletteCells[cellIndex].title = rgb;
+          }
+        }
+      }
+
+      video.addEventListener('loadeddata', () => {
+        updateExtractedColor();
+        setInterval(updateExtractedColor, 500);
+      });
+    </script>
+  </body>
+</html>
